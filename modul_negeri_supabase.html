@@ -1464,6 +1464,9 @@
   }
   .upload-week-row.done { background: #f0fdf4; border-color: #86efac; }
 
+  .back-link { display: inline-block; margin-top: 14px; font-size: 12.5px; font-weight: 700; color: #cbd5e1; text-decoration: none; }
+  .back-link:hover { color: #fde047; text-decoration: underline; }
+
 </style>
 </head>
 <body>
@@ -1495,6 +1498,7 @@
     <input type="password" id="loginPassword" class="login-input" placeholder="Kata laluan Negeri" autocomplete="current-password" onkeydown="if (event.key === 'Enter') enterPortal()" />
     <div class="login-error" id="loginError"></div>
     <button class="btn-masuk" onclick="enterPortal()">MASUK</button>
+    <a class="back-link" href="index.html">← Kembali ke pilihan modul</a>
   </div>
 </section>
 
