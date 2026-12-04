@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Portal Sistem Hari Bekerja Hibrid — RELA Selangor</title>
+<style>
+  :root {
+    --navy-950: #060d1f;
+    --navy-800: #11264f;
+    --gold: #facc15;
+    --gold-soft: #fde047;
+    --text: #e2e8f0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    color: var(--text);
+    background: radial-gradient(circle at 20% 10%, #1b3a78 0%, var(--navy-800) 35%, var(--navy-950) 100%);
+  }
+  .card {
+    width: 100%;
+    max-width: 460px;
+    text-align: center;
+    padding: 36px 28px 30px;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(10px);
+  }
+  .pill {
+    display: inline-block;
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--gold-soft);
+    border: 1px solid rgba(250, 204, 21, 0.5);
+    background: rgba(250, 204, 21, 0.1);
+  }
+  .emblem { font-size: 46px; margin: 18px 0 8px; }
+  .agency { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: #cbd5e1; text-transform: uppercase; }
+  h1 { margin: 10px 0 26px; font-size: 22px; line-height: 1.3; font-weight: 900; color: #fff; letter-spacing: 0.02em; }
+  .choice {
+    display: block;
+    width: 100%;
+    padding: 16px 20px;
+    margin-bottom: 12px;
+    border-radius: 14px;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  .choice small { display: block; margin-top: 3px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; text-transform: none; opacity: 0.85; }
+  .choice:hover { transform: translateY(-2px); }
+  .choice:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .negeri { background: var(--gold); color: #1e293b; }
+  .negeri:hover { background: var(--gold-soft); }
+  .daerah { background: rgba(250, 204, 21, 0.12); color: var(--gold-soft); border: 1.5px solid rgba(250, 204, 21, 0.55); }
+  .daerah:hover { background: rgba(250, 204, 21, 0.22); }
+  .foot { margin-top: 18px; font-size: 11.5px; color: #94a3b8; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <span class="pill">Sistem HBH • Negeri Selangor</span>
+    <div class="emblem">🏛️</div>
+    <div class="agency">Jabatan Sukarelawan Malaysia Negeri Selangor</div>
+    <h1>PORTAL SISTEM HARI BEKERJA HIBRID</h1>
+
+    <a class="choice daerah" href="modul_daerah.html">
+      Modul Daerah
+      <small>Pejabat RELA Daerah — jadual &amp; laporan mingguan</small>
+    </a>
+    <a class="choice negeri" href="modul_negeri_supabase.html">
+      Modul Negeri
+      <small>Ibu Pejabat RELA Negeri — semakan &amp; pengesahan</small>
+    </a>
+
+    <div class="foot">Pilih modul mengikut peranan anda, kemudian log masuk.</div>
+  </main>
+</body>
+</html>
