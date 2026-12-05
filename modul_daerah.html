@@ -1507,6 +1507,7 @@
   #printPreviewSheetBody.paper-landscape { zoom: 1 !important; width: 100% !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; }
   .print-modal-outer { max-height: none !important; overflow: visible !important; }
 }
+.wk-hol { color: #fecdd3 !important; font-size: 7.5px; letter-spacing: .02em; opacity: .95; }
 </style>
 </head>
 <body>
@@ -1762,6 +1763,8 @@ const NATIONAL_AND_SELANGOR_HOLIDAYS_BY_YEAR = {
     "09-16": "HARI MALAYSIA",
     "11-08": "HARI DEEPAVALI",
     "11-09": "CUTI GANTIAN HARI DEEPAVALI",
+    "10-25": "CUTI PERISTIWA JUBLI PERAK SULTAN SELANGOR",
+    "10-26": "CUTI GANTIAN JUBLI PERAK SULTAN SELANGOR",
     "12-11": "HARI KEPUTERAAN SULTAN SELANGOR",
     "12-25": "HARI KRISMAS"
   },
@@ -1779,6 +1782,7 @@ const NATIONAL_AND_SELANGOR_HOLIDAYS_BY_YEAR = {
     "05-20": "HARI WESAK",
     "06-06": "AWAL MUHARRAM",
     "06-07": "HARI KEPUTERAAN YDP AGONG",
+    "06-08": "CUTI GANTIAN AWAL MUHARRAM",
     "08-15": "HARI KEPUTERAAN NABI MUHAMMAD SAW",
     "08-16": "CUTI GANTIAN MAULIDUR RASUL",
     "08-31": "HARI KEBANGSAAN",
@@ -3630,7 +3634,7 @@ function buildMatrixTableHTML(year, month, grid, readOnly) {
         const holidayName = holidays[d];
 
         if (isWeekend) {
-          if (idx === 0) cells += `<td class="matrix-day-col cell-weekend" rowspan="${staffToRender.length}"></td>`;
+          if (idx === 0) cells += `<td class="matrix-day-col cell-weekend" rowspan="${staffToRender.length}">${holidayName ? `<span class="ph-rotate-up wk-hol">${holidayName}</span>` : ""}</td>`;
         } else if (holidayName) {
           if (idx === 0) {
             const tdClickAttr = !readOnly ? `onclick="handlePublicHolidayCellClick(event, ${d}, false)"` : "";
@@ -3702,6 +3706,7 @@ function buildMatrixTableHTML(year, month, grid, readOnly) {
           <span style="display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:4px; background:#fde68a !important; border:1px solid #0f172a; color:#0f172a; font-weight:900; -webkit-print-color-adjust:exact; print-color-adjust:exact;">✓</span>
           <span>BDR (Bekerja Dari Rumah)</span>
         </div>
+        ${(!readOnly && !NATIONAL_AND_SELANGOR_HOLIDAYS_BY_YEAR[year]) ? `<span class="no-print" style="font-size:11px; color:#b45309; font-weight:800;">⚠ Cuti umum tahun ${year} belum lengkap dalam sistem (hanya cuti tetap). Sila semak kalendar rasmi dan tambah guna Mod Cuti Umum.</span>` : ""}
         ${!readOnly ? `<span class="no-print" style="font-size:11px; color:#64748b; font-weight:700;">Tip: Klik teks nama Cuti Umum dalam jadual untuk edit nama cuti.</span>` : ""}
       </div>
     </div>
