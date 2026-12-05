@@ -1486,6 +1486,29 @@
   .emblem-badge img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 14px rgba(250,204,21,0.25)); }
   .brand-icon { width: 46px !important; height: 48px !important; border-radius: 0 !important; background: none !important; }
   .brand-icon img { width: 100%; height: 100%; object-fit: contain; }
+
+/* ===== Pratonton = Cetakan (kertas A4 landscape, ukuran sama) ===== */
+#printPreviewSheetBody.paper-landscape { width: 297mm; max-width: none; padding: 6mm; box-sizing: border-box; border-radius: 0; overflow: visible; margin: 0 auto; box-shadow: 0 4px 18px rgba(15,23,42,.28); transform-origin: top center; }
+.print-modal-outer { max-height: calc(92vh - 64px); overflow: auto; }
+#printPreviewSheetBody .matrix-wrap { overflow: visible !important; border: none !important; border-radius: 0 !important; }
+#printPreviewSheetBody .matrix-table { width: 100% !important; table-layout: fixed !important; font-size: 8.67px !important; border-collapse: collapse !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+#printPreviewSheetBody .matrix-table th, #printPreviewSheetBody .matrix-table td { border: 1px solid #0f172a !important; height: 26px !important; padding: 2px 1px !important; box-sizing: border-box !important; }
+#printPreviewSheetBody .matrix-table th.matrix-day-col, #printPreviewSheetBody .matrix-table td.matrix-day-col { width: auto !important; min-width: 0 !important; max-width: none !important; }
+#printPreviewSheetBody .matrix-table th.matrix-bil-col, #printPreviewSheetBody .matrix-table td.matrix-bil-col { width: 24px !important; }
+#printPreviewSheetBody .matrix-table th.matrix-name-cell, #printPreviewSheetBody .matrix-table td.matrix-name-cell { width: 168px !important; min-width: 0 !important; max-width: none !important; line-height: 1.15 !important; white-space: nowrap !important; overflow: hidden; }
+#printPreviewSheetBody .matrix-table td.matrix-name-cell { text-align: left !important; padding-left: 5px !important; }
+#printPreviewSheetBody .matrix-table th.matrix-rank-col, #printPreviewSheetBody .matrix-table td.matrix-rank-col { width: 100px !important; }
+#printPreviewSheetBody .matrix-table th.matrix-sum-col, #printPreviewSheetBody .matrix-table td.matrix-sum-col { width: 34px !important; }
+#printPreviewSheetBody .matrix-table th { background-color: #0a192f !important; color: #ffffff !important; font-weight: 800 !important; }
+#printPreviewSheetBody .cell-weekend { background-color: #020617 !important; color: #ffffff !important; }
+#printPreviewSheetBody .cell-holiday { background-color: #ffe4e6 !important; color: #881337 !important; }
+#printPreviewSheetBody .cell-work.bdr-checked { background-color: #fde68a !important; color: #0f172a !important; }
+.matrix-table td.matrix-name-cell .nm { display: block; white-space: nowrap; }
+#printPreviewSheetBody .no-print { display: none !important; }
+@media print {
+  #printPreviewSheetBody.paper-landscape { zoom: 1 !important; width: 100% !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; }
+  .print-modal-outer { max-height: none !important; overflow: visible !important; }
+}
 </style>
 </head>
 <body>
@@ -3127,17 +3150,28 @@ function getAvailableYearsList() {
 function formatTwoLineStaffName(fullName) {
   const clean = (fullName || "").trim().replace(/\s+/g, " ");
   if (!clean) return "";
+  let l1 = clean, l2 = "";
   const match = clean.match(/^(.+?\b(?:BIN|BINTI|BT|B\.|A\/L|A\/P|AL)\b)\s+(.+)$/i);
-  if (match) {
-    return `<span style="display:block;">${match[1]}</span><span style="display:block;">${match[2]}</span>`;
+  if (match) { l1 = match[1]; l2 = match[2]; }
+  else {
+    const words = clean.split(" ");
+    if (words.length >= 3) { const mid = Math.ceil(words.length / 2); l1 = words.slice(0, mid).join(" "); l2 = words.slice(mid).join(" "); }
   }
-  const words = clean.split(" ");
-  if (words.length >= 3) {
-    const mid = Math.ceil(words.length / 2);
-    return `<span style="display:block;">${words.slice(0, mid).join(" ")}</span><span style="display:block;">${words.slice(mid).join(" ")}</span>`;
-  }
-  return clean;
+  const longest = Math.max(l1.length, l2.length);
+  const fs = longest > 28 ? 0.78 : longest > 25 ? 0.86 : longest > 22 ? 0.93 : 1;
+  const st = fs < 1 ? ` style="font-size:${fs}em"` : "";
+  return `<span class="nm"${st}>${l1}</span>` + (l2 ? `<span class="nm"${st}>${l2}</span>` : "");
 }
+function fitPrintPreviewZoom() {
+  const body = document.getElementById("printPreviewSheetBody");
+  const outer = document.querySelector(".print-modal-outer");
+  if (!body || !outer) return;
+  if (!body.classList.contains("paper-landscape")) { body.style.zoom = ""; return; }
+  const paperPx = 297 * 96 / 25.4;
+  const avail = outer.clientWidth - 40;
+  body.style.zoom = Math.min(1, avail / paperPx);
+}
+window.addEventListener("resize", fitPrintPreviewZoom);
 
 function renderView(viewName) {
   appState.currentView = viewName;
@@ -3970,6 +4004,8 @@ function printDistrictSubmissionSchedule(districtName) {
     appState.selectedMonth
   );
   document.getElementById("printPreviewModal").classList.add("open");
+  fitPrintPreviewZoom();
+  requestAnimationFrame(fitPrintPreviewZoom);
 }
 
 async function updateDistrictStatus(districtName, newStatus) {
@@ -4407,6 +4443,7 @@ function openPrintPreview(mode) {
   const previewBody = document.getElementById("printPreviewSheetBody");
   const headerTitle = document.getElementById("printPreviewHeaderTitle");
 
+  if (previewBody) { previewBody.classList.toggle("paper-landscape", mode !== "lampiran"); previewBody.style.zoom = ""; }
   if (mode === "lampiran") {
     document.body.classList.remove("printing-modal");
     document.body.classList.add("printing-lampiran");
