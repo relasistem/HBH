@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Portal Sistem Hari Bekerja Hibrid — Modul Negeri (IPRN Selangor)</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style id="dynamicPagePrintStyle">
   @page { size: A4 landscape; margin: 6mm; }
 </style>
@@ -1546,6 +1547,7 @@
         🔔 NOTIFIKASI <span class="notif-badge" id="notifCountBadge" style="display:none;">0</span>
       </button>
 
+      <button class="nav-btn" onclick="eksportSandaran()">💾 SANDARAN</button>
       <button class="nav-btn" onclick="openPasswordModal(false)">🔑 KATA LALUAN</button>
       <button class="nav-btn btn-logout" onclick="logoutPortal()">LOG KELUAR</button>
     </div>
@@ -2150,7 +2152,7 @@ function initSupabase() {
     return;
   }
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: true }
+    auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage }
   });
 }
 function setLoginError(msg) {
@@ -2222,6 +2224,7 @@ async function enterPortal() {
 }
 
 async function logoutPortal() {
+  try { sessionStorage.removeItem("hbh_state"); } catch (e) {}
   closeAllDropdowns(true);
   await withLoader(async () => {
     try { if (sb) await sb.auth.signOut(); } catch (e) { /* abaikan */ }
@@ -2234,7 +2237,104 @@ async function logoutPortal() {
   initLoginCanvas();
 }
 
-document.addEventListener("DOMContentLoaded", () => { initSupabase(); });
+
+// ---------- kekalkan sesi & paparan selepas refresh ----------
+function saveUiState() {
+  try {
+    if (!currentUser) return;
+    sessionStorage.setItem("hbh_state", JSON.stringify({
+      view: appState.currentView, month: appState.selectedMonth, year: appState.selectedYear,
+      week: appState.selectedWeek
+    }));
+  } catch (e) { /* abaikan */ }
+}
+function loadUiState() {
+  try { return JSON.parse(sessionStorage.getItem("hbh_state") || "null"); } catch (e) { return null; }
+}
+window.addEventListener("pagehide", saveUiState);
+window.addEventListener("beforeunload", saveUiState);
+
+async function restoreSession() {
+  if (!sb) return;
+  try {
+    const r = await sb.auth.getSession();
+    const user = r && r.data && r.data.session ? r.data.session.user : null;
+    if (!user) return;
+    const prof = await sb.from("profil").select("daerah_id,peranan").eq("user_id", user.id).maybeSingle();
+    if (prof.error || !prof.data || prof.data.peranan !== "negeri") return;
+    currentUser = user;
+    const st = loadUiState();
+    await withLoader(async () => {
+      resetNegeriState();
+      if (st && Number.isInteger(st.month) && Number.isInteger(st.year)) {
+        appState.selectedMonth = st.month; appState.selectedYear = st.year;
+        ensureMalaysiaSelangorHolidays(st.year, st.month);
+        if (st.week) appState.selectedWeek = st.week;
+      }
+      const json = await queue(() => fetchBackendData());
+      lastSyncSignature = computeDataSignature(json);
+      applyBackendData(json);
+      await ensureNeededGrids();
+    }, "MEMULIHKAN SESI...");
+    document.getElementById("landingPage").style.display = "none";
+    document.getElementById("portalApp").style.display = "flex";
+    updateCoordinatorHeader();
+    updateNotifBadge();
+    renderView(st && st.view ? st.view : "home");
+    if (needsPasswordChange(currentUser)) openPasswordModal(true);
+  } catch (e) {
+    currentUser = null;
+  }
+}
+
+// ---------- sandaran data (Excel, semua jadual) ----------
+const SANDARAN_JADUAL = ["daerah","profil","pegawai","jadual","jadual_bdr","cuti_umum","laporan_hari","lampiran_fail","lampiran_tetapan","notifikasi"];
+async function eksportSandaran() {
+  if (!sb || !currentUser) return;
+  let sheets = {};
+  let gagal = [];
+  await withLoader(async () => {
+    for (const t of SANDARAN_JADUAL) {
+      const all = [];
+      for (let from = 0; ; from += 1000) {
+        const r = await sb.from(t).select("*").range(from, from + 999);
+        if (r.error) { gagal.push(t); break; }
+        all.push(...(r.data || []));
+        if (!r.data || r.data.length < 1000) break;
+      }
+      sheets[t] = all;
+    }
+  }, "MENYEDIAKAN SANDARAN...");
+  const d = new Date();
+  const stamp = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const flat = (rows) => rows.map((r) => {
+    const o = {};
+    Object.keys(r).forEach((k) => { const v = r[k]; o[k] = (v !== null && typeof v === "object") ? JSON.stringify(v) : v; });
+    return o;
+  });
+  if (window.XLSX) {
+    const wb = XLSX.utils.book_new();
+    SANDARAN_JADUAL.forEach((t) => {
+      const rows = flat(sheets[t] || []);
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ info: "kosong" }]), t.slice(0, 31));
+    });
+    XLSX.writeFile(wb, `Sandaran HBH ${stamp}.xlsx`);
+  } else {
+    SANDARAN_JADUAL.forEach((t, i) => {
+      const rows = flat(sheets[t] || []);
+      const cols = rows.length ? Object.keys(rows[0]) : [];
+      const esc = (v) => `"${String(v === null || v === undefined ? "" : v).replace(/"/g, '""')}"`;
+      const csv = "\ufeff" + [cols.join(",")].concat(rows.map((r) => cols.map((c) => esc(r[c])).join(","))).join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = `Sandaran HBH ${stamp} ${t}.csv`;
+      setTimeout(() => a.click(), i * 300);
+    });
+  }
+  const jumlah = SANDARAN_JADUAL.reduce((n, t) => n + (sheets[t] || []).length, 0);
+  showToast(gagal.length ? "Sandaran siap, tetapi gagal baca: " + gagal.join(", ") : `Sandaran dimuat turun (${jumlah} rekod).`);
+}
+document.addEventListener("DOMContentLoaded", () => { initSupabase(); restoreSession(); });
 
 // ---------- muat data ----------
 function mapPegawaiRow(r) {
@@ -3021,6 +3121,7 @@ function formatTwoLineStaffName(fullName) {
 
 function renderView(viewName) {
   appState.currentView = viewName;
+  saveUiState();
   const homeBtn = document.getElementById("navHomeBtn");
   homeBtn.classList.toggle("active-gold", viewName === "home");
 
@@ -3414,9 +3515,9 @@ function buildMatrixTableHTML(year, month, grid, readOnly) {
     const isWeekend = (dow === 0 || dow === 6);
     const holidayName = holidays[d];
     const thClass = isWeekend ? "matrix-day-col cell-weekend" : "matrix-day-col";
-    const thStyle = isWeekend ? "" : (holidayName ? "background:#9f1239; color:#ffe4e6;" : "color:#fcd34d;");
+    const thStyle = "";
     dayLetterHeaders += `<th class="${thClass}" style="${thStyle}">${DAYS_SHORT[dow]}</th>`;
-    dayNumHeaders += `<th class="${thClass}" style="${holidayName ? "background:#9f1239; color:#ffe4e6;" : ""}">${d}</th>`;
+    dayNumHeaders += `<th class="${thClass}" >${d}</th>`;
   }
 
   const isPhBrush = !readOnly && appState.brushMode === "PH";
@@ -3440,7 +3541,7 @@ function buildMatrixTableHTML(year, month, grid, readOnly) {
         const holidayName = holidays[d];
 
         if (isWeekend) {
-          cells += `<td class="matrix-day-col cell-weekend"></td>`;
+          if (idx === 0) cells += `<td class="matrix-day-col cell-weekend" rowspan="${staffToRender.length}"></td>`;
         } else if (holidayName) {
           if (idx === 0) {
             const tdClickAttr = !readOnly ? `onclick="handlePublicHolidayCellClick(event, ${d}, false)"` : "";
@@ -3509,7 +3610,7 @@ function buildMatrixTableHTML(year, month, grid, readOnly) {
       <div style="margin-top:10px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:11.5px; font-weight:800; color:#0f172a;">
         <div style="display:flex; align-items:center; gap:8px;">
           <span>Petunjuk:</span>
-          <span style="display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:4px; background:#fde68a; border:1px solid #f59e0b; color:#0f172a; font-weight:900;">✓</span>
+          <span style="display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:4px; background:#fde68a !important; border:1px solid #0f172a; color:#0f172a; font-weight:900; -webkit-print-color-adjust:exact; print-color-adjust:exact;">✓</span>
           <span>BDR (Bekerja Dari Rumah)</span>
         </div>
         ${!readOnly ? `<span class="no-print" style="font-size:11px; color:#64748b; font-weight:700;">Tip: Klik teks nama Cuti Umum dalam jadual untuk edit nama cuti.</span>` : ""}
@@ -3730,9 +3831,9 @@ function buildDistrictMatrixMarkup(districtName, rec, year, month) {
     const isWknd = dow === 0 || dow === 6;
     const isHol = Boolean(holidays[d]);
     const cls = isWknd ? "matrix-day-col cell-weekend" : "matrix-day-col";
-    const style = isHol ? "background:#9f1239; color:#ffe4e6;" : (!isWknd ? "color:#fcd34d;" : "");
+    const style = "";
     dayLetters += `<th class="${cls}" style="${style}">${DAYS_SHORT[dow]}</th>`;
-    dayNums += `<th class="${cls}" style="${isHol ? "background:#9f1239; color:#ffe4e6;" : ""}">${d}</th>`;
+    dayNums += `<th class="${cls}" >${d}</th>`;
   }
 
   const staffList = rec.staff || [];
@@ -3741,7 +3842,7 @@ function buildDistrictMatrixMarkup(districtName, rec, year, month) {
     for (let d = 1; d <= daysCount; d++) {
       const dow = new Date(year, month, d).getDay();
       if (dow === 0 || dow === 6) {
-        cells += `<td class="matrix-day-col cell-weekend"></td>`;
+        if (idx === 0) cells += `<td class="matrix-day-col cell-weekend" rowspan="${staffList.length}"></td>`;
       } else if (holidays[d]) {
         if (idx === 0) {
           cells += `
@@ -3790,7 +3891,7 @@ function buildDistrictMatrixMarkup(districtName, rec, year, month) {
     </div>
     <div style="margin-top:10px; display:flex; align-items:center; gap:8px; font-size:11.5px; font-weight:800; color:#0f172a;">
       <span>Petunjuk:</span>
-      <span style="display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:4px; background:#fde68a; border:1px solid #f59e0b; color:#0f172a; font-weight:900;">✓</span>
+      <span style="display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:4px; background:#fde68a !important; border:1px solid #0f172a; color:#0f172a; font-weight:900; -webkit-print-color-adjust:exact; print-color-adjust:exact;">✓</span>
       <span>BDR (Bekerja Dari Rumah)</span>
     </div>
   `;
@@ -4334,9 +4435,7 @@ function closePrintPreviewModal() {
   document.body.classList.remove("printing-lampiran", "printing-modal");
 }
 
-window.addEventListener("afterprint", () => {
-  document.body.classList.remove("printing-lampiran", "printing-modal");
-});
+// (kelas printing-* dibuang hanya bila pratonton ditutup, supaya cetak kali kedua tidak keluar 2 jadual)
 </script>
 </body>
 </html>

@@ -1929,7 +1929,7 @@ function initSupabase() {
     return;
   }
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: true }
+    auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage }
   });
 }
 
@@ -2024,6 +2024,7 @@ async function enterPortal() {
 }
 
 async function logoutPortal() {
+  try { sessionStorage.removeItem("hbh_state"); } catch (e) {}
   closeAllDropdowns(true);
   await withLoader(async () => {
     try { if (sb) await sb.auth.signOut(); } catch (e) { /* abaikan */ }
@@ -2225,7 +2226,63 @@ document.addEventListener("DOMContentLoaded", () => {
   initLoginCanvas();
   initSupabase();
   updateLandingForDistrict();
+  restoreSession();
 });
+// ---------- kekalkan sesi & paparan selepas refresh ----------
+function saveUiState() {
+  try {
+    if (!currentUser) return;
+    sessionStorage.setItem("hbh_state", JSON.stringify({
+      view: appState.currentView, month: appState.selectedMonth, year: appState.selectedYear,
+      week: appState.selectedWeek
+    }));
+  } catch (e) { /* abaikan */ }
+}
+function loadUiState() {
+  try { return JSON.parse(sessionStorage.getItem("hbh_state") || "null"); } catch (e) { return null; }
+}
+window.addEventListener("pagehide", saveUiState);
+window.addEventListener("beforeunload", saveUiState);
+
+async function restoreSession() {
+  if (!sb) return;
+  try {
+    const r = await sb.auth.getSession();
+    const user = r && r.data && r.data.session ? r.data.session.user : null;
+    if (!user) return;
+    const prof = await sb.from("profil").select("daerah_id,peranan,nama").eq("user_id", user.id).maybeSingle();
+    if (prof.error || !prof.data || prof.data.peranan !== "daerah") return;
+    const idx = prof.data.daerah_id - 1;
+    if (!DISTRICTS_SELANGOR[idx]) return;
+    const label = DISTRICTS_SELANGOR[idx];
+    DAERAH = { idx, id: idx + 1, label, shortName: label.replace("PEJABAT RELA DAERAH ", ""),
+      email: `${DISTRICT_SLUGS[idx]}@${EMAIL_DOMAIN}` };
+    currentUser = user;
+    const st = loadUiState();
+    await withLoader(async () => {
+      appState = makeInitialState();
+      if (st && Number.isInteger(st.month) && Number.isInteger(st.year)) {
+        appState.selectedMonth = st.month; appState.selectedYear = st.year;
+        if (st.week) appState.selectedWeek = st.week;
+      }
+      await loadInitialData();
+    }, "MEMULIHKAN SESI...");
+    updateLandingForDistrict();
+    document.getElementById("landingPage").style.display = "none";
+    document.getElementById("portalApp").style.display = "flex";
+    document.getElementById("brandSubtitle").textContent =
+      `Jabatan Sukarelawan Malaysia Negeri Selangor • Peringkat Daerah (${DAERAH.shortName})`;
+    document.getElementById("subbarDistrictName").textContent = DAERAH.label;
+    document.getElementById("districtLabelRight").textContent = DAERAH.label;
+    updateCoordinatorHeader();
+    updateNotifBadge();
+    renderView(st && st.view ? st.view : "home");
+    if (needsPasswordChange(currentUser)) openPasswordModal(true);
+  } catch (e) {
+    currentUser = null; DAERAH = null;
+  }
+}
+
 
 // ---------- navigasi ----------
 async function navigateWithLoader(viewName) {
@@ -2248,6 +2305,7 @@ function updateCoordinatorHeader() {
 function renderView(viewName) {
   if (!VALID_VIEWS.includes(viewName)) viewName = "home";
   appState.currentView = viewName;
+  saveUiState();
   document.getElementById("navHomeBtn").classList.toggle("active-gold", viewName === "home");
   const container = document.getElementById("viewContainer");
   if (viewName === "home") renderHomeView(container);
@@ -3492,9 +3550,9 @@ function buildMatrixTableHTML(year, month, grid, readOnly) {
     const isWeekend = (dow === 0 || dow === 6);
     const holidayName = holidays[d];
     const thClass = isWeekend ? "matrix-day-col cell-weekend" : "matrix-day-col";
-    const thStyle = isWeekend ? "" : (holidayName ? "background:#9f1239; color:#ffe4e6;" : "color:#fcd34d;");
+    const thStyle = "";
     dayLetterHeaders += `<th class="${thClass}" style="${thStyle}">${DAYS_SHORT[dow]}</th>`;
-    dayNumHeaders += `<th class="${thClass}" style="${holidayName ? "background:#9f1239; color:#ffe4e6;" : ""}">${d}</th>`;
+    dayNumHeaders += `<th class="${thClass}" >${d}</th>`;
   }
 
   const isPhBrush = !readOnly && appState.brushMode === "PH";
@@ -3518,7 +3576,7 @@ function buildMatrixTableHTML(year, month, grid, readOnly) {
         const holidayName = holidays[d];
 
         if (isWeekend) {
-          cells += `<td class="matrix-day-col cell-weekend"></td>`;
+          if (idx === 0) cells += `<td class="matrix-day-col cell-weekend" rowspan="${staffToRender.length}"></td>`;
         } else if (holidayName) {
           if (idx === 0) {
             const tdClickAttr = !readOnly ? `onclick="handlePublicHolidayCellClick(event, ${d}, false)"` : "";
@@ -3587,7 +3645,7 @@ function buildMatrixTableHTML(year, month, grid, readOnly) {
       <div style="margin-top:10px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:11.5px; font-weight:800; color:#0f172a;">
         <div style="display:flex; align-items:center; gap:8px;">
           <span>Petunjuk:</span>
-          <span style="display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:4px; background:#fde68a; border:1px solid #f59e0b; color:#0f172a; font-weight:900;">✓</span>
+          <span style="display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:4px; background:#fde68a !important; border:1px solid #0f172a; color:#0f172a; font-weight:900; -webkit-print-color-adjust:exact; print-color-adjust:exact;">✓</span>
           <span>BDR (Bekerja Dari Rumah)</span>
         </div>
         ${!readOnly ? `<span class="no-print" style="font-size:11px; color:#64748b; font-weight:700;">Tip: Klik teks nama Cuti Umum dalam jadual untuk edit nama cuti.</span>` : ""}
@@ -3900,9 +3958,7 @@ function closePrintPreviewModal() {
   document.body.classList.remove("printing-lampiran", "printing-modal");
 }
 
-window.addEventListener("afterprint", () => {
-  document.body.classList.remove("printing-lampiran", "printing-modal");
-});
+// (kelas printing-* dibuang hanya bila pratonton ditutup, supaya cetak kali kedua tidak keluar 2 jadual)
 
 </script>
 </body>
